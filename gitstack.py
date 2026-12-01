@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 
 import argparse
-from contextlib import contextmanager
 import hashlib
 import json
 import logging
 import os
 import subprocess
 import sys
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -42,9 +42,7 @@ class GitstackConfig:
 
 
 def get_gitstack_path(repo_identity_path: Path) -> Path:
-    gitstack_filename = hashlib.sha1(
-        str(repo_identity_path).encode()
-    ).hexdigest()
+    gitstack_filename = hashlib.sha1(str(repo_identity_path).encode()).hexdigest()
     gitstack_path = GITSTACK_CACHE_PATH / gitstack_filename
     logger.debug("Using gitstack at %s", gitstack_path)
     return gitstack_path
@@ -98,7 +96,14 @@ def git_get_common_dir() -> Path:
 def git_get_dir(worktree: Path | str) -> Path:
     """Get the git dir for a specific worktree."""
     p = subprocess.run(
-        ["git", "-C", str(worktree), "rev-parse", "--path-format=absolute", "--git-dir"],
+        [
+            "git",
+            "-C",
+            str(worktree),
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-dir",
+        ],
         check=True,
         capture_output=True,
     )
@@ -321,17 +326,19 @@ class GitStack:
         """Pretty print the entire stack"""
         local_branches = git_list_all_branches()
         self._traverse_stack(
-            lambda branch, depth: print_branch_level(
-                branch,
-                self.gitstack.stacks.get(branch),
-                self.original_branch,
-                depth,
-                self._is_branch_up_to_date(
-                    branch, self.gitstack.stacks.get(branch), local_branches
-                ),
+            lambda branch, depth: (
+                print_branch_level(
+                    branch,
+                    self.gitstack.stacks.get(branch),
+                    self.original_branch,
+                    depth,
+                    self._is_branch_up_to_date(
+                        branch, self.gitstack.stacks.get(branch), local_branches
+                    ),
+                )
+                if branch in local_branches
+                else None
             )
-            if branch in local_branches
-            else None
         )
         untracked_branches = (
             local_branches - self.gitstack.stacks.keys() - set(self.trunks)
@@ -559,19 +566,18 @@ class GitStack:
             pr_state = json.loads(pr_state_str) if pr_state_str else {}
             if (state := pr_state.get("state")) in ("MERGED", "CLOSED"):
                 if state == "MERGED":
-                    should_remove = input(
-                        f"{RED}Branch {BLUE}{branch}{RED} has already been merged into master, delete local branch? (Y/n) {NC}"
+                    print(
+                        f"{RED}Branch {BLUE}{branch}{RED} has already been merged into master. Deleting local branch.{NC}"
                     )
                 elif state == "CLOSED":
-                    should_remove = input(
-                        f"{RED}Branch {BLUE}{branch}{RED} has been closed, delete local branch? (Y/n) {NC}"
+                    print(
+                        f"{RED}Branch {BLUE}{branch}{RED} has been closed. Deleting local branch.{NC}"
                     )
                 else:
                     raise UnhandledPRStateError(f"{RED}Unknown state {state}{NC}")
 
-                if should_remove in ("", "Y", "y"):
-                    if self._delete_branch(branch):
-                        self._untrack_branch(branch)
+                if self._delete_branch(branch):
+                    self._untrack_branch(branch)
                 print()
                 return
 
@@ -604,13 +610,8 @@ class GitStack:
                 )
                 for rebase_commit in rebase_commits[::-1]:
                     print(f"* {rebase_commit}")
-                response = input(
-                    f"{YELLOW}Continue (no will drop into interactive rebase)? (Y/n) {NC}"
-                )
-                if response in {"n", "N"}:
-                    subprocess.run(["git", "rebase", "-i", parent], check=True)
-                else:
-                    subprocess.run(["git", "rebase", parent], check=True)
+
+                subprocess.run(["git", "rebase", parent], check=True)
             else:
                 print(f"{YELLOW}Merging {BLUE}{parent}{YELLOW} into {BLUE}{branch}{NC}")
                 subprocess.run(
